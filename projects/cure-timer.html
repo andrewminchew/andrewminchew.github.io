@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Glue Cure Timer</title>
+    <!-- Load Tailwind CSS for responsive layout and dark-mode styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Inter & JetBrains Mono for crisp, legible numerals -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        oled: '#000000',
+                        surface: '#111113',
+                        surfaceHighlight: '#1c1c20',
+                        accent: '#f97316', // High-visibility safety orange for workbench clarity
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-oled text-zinc-100 min-h-[100dvh] flex flex-col justify-between select-none overflow-x-hidden antialiased">
+
+    <!-- Top Utility Bar: Screen Wake Lock & Motion Mode -->
+    <header class="w-full max-w-md mx-auto px-4 pt-4 pb-2 flex items-center justify-between gap-2 z-10">
+        <!-- Wake Lock Pill Button -->
+        <button id="wakeLockBtn" type="button" 
+            class="flex items-center gap-2 px-3.5 py-2 rounded-full bg-surface border border-zinc-800/90 text-xs font-medium text-zinc-300 active:scale-95 transition-all touch-manipulation"
+            aria-label="Toggle Screen Wake Lock">
+            <span id="wakeLockDot" class="w-2 h-2 rounded-full bg-zinc-600 transition-colors"></span>
+            <span id="wakeLockText">Screen Awake: Off</span>
+        </button>
+
+        <!-- Sweep vs Tick Mode Toggle -->
+        <button id="motionModeBtn" type="button"
+            class="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-surface border border-zinc-800/90 text-xs font-medium text-zinc-300 active:scale-95 transition-all touch-manipulation"
+            aria-label="Toggle Second Hand Motion">
+            <svg class="w-3.5 h-3.5 text-orange-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="M12 7v5l3 3"/>
+            </svg>
+            <span id="motionModeText">Sweep</span>
+        </button>
+    </header>
+
+    <!-- Main Focal Point: Responsive SVG Analog Second-Hand Dial -->
+    <main class="flex-1 flex flex-col items-center justify-center w-full max-w-md mx-auto px-4 py-2">
+        <div class="relative w-full max-w-[360px] aspect-square flex items-center justify-center">
+            <!-- Subtle Ambient Glow Behind Dial -->
+            <div class="absolute inset-4 rounded-full bg-orange-500/5 blur-2xl pointer-events-none"></div>
+
+            <!-- Main Clockface SVG -->
+            <svg id="clockSvg" viewBox="0 0 320 320" class="w-full h-full drop-shadow-2xl">
+                <defs>
+                    <!-- Subtle radial gradient for OLED depth -->
+                    <radialGradient id="dialBg" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="#121215" />
+                        <stop offset="88%" stop-color="#09090b" />
+                        <stop offset="100%" stop-color="#050506" />
+                    </radialGradient>
+                </defs>
+
+                <!-- Outer Bezel Ring -->
+                <circle cx="160" cy="160" r="154" fill="url(#dialBg)" stroke="#27272a" stroke-width="2" />
+                <circle cx="160" cy="160" r="148" fill="none" stroke="#18181b" stroke-width="1" />
+
+                <!-- Elapsed Time Arc (Shows progress from 0 to current second within minute) -->
+                <!-- Radius 134: circumference = 2 * PI * 134 ≈ 841.9468 -->
+                <circle id="progressArc" cx="160" cy="160" r="134" fill="none" 
+                    stroke="#f97316" stroke-opacity="0.22" stroke-width="12"
+                    stroke-dasharray="841.95" stroke-dashoffset="841.95"
+                    transform="rotate(-90 160 160)" />
+
+                <!-- Multi-minute lap indicator ring (glows faintly after 60s) -->
+                <circle id="lapRing" cx="160" cy="160" r="127" fill="none" 
+                    stroke="#f97316" stroke-opacity="0" stroke-width="1.5"
+                    stroke-dasharray="3 5" />
+
+                <!-- Container for 60 Crisp Tick Marks & 5-Second Numerals (Generated via JS) -->
+                <g id="dialMarkings"></g>
+
+                <!-- Digital Readout Tucked Cleanly in Lower Dial -->
+                <g transform="translate(160, 214)">
+                    <rect x="-46" y="-15" width="92" height="28" rx="14" fill="#141417" stroke="#27272a" stroke-width="1" />
+                    <text id="digitalReadout" x="0" y="4" text-anchor="middle" 
+                        class="font-mono text-[14px] font-semibold fill-zinc-200 tracking-wide">00.0s</text>
+                </g>
+
+                <!-- Subtle Status Badge in Upper Dial -->
+                <text id="dialStatusLabel" x="160" y="106" text-anchor="middle" 
+                    class="font-sans text-[10px] font-semibold uppercase tracking-[0.2em] fill-zinc-500">CURING</text>
+
+                <!-- Second Hand Group (Rotates around center 160, 160) -->
+                <g id="secondHand" transform="rotate(0 160 160)">
+                    <!-- Subtle Drop Shadow for Hand Depth -->
+                    <line x1="160" y1="194" x2="160" y2="28" stroke="#000000" stroke-opacity="0.6" stroke-width="5" stroke-linecap="round" transform="translate(2, 3)" />
+                    <!-- Counterweight Tail -->
+                    <line x1="160" y1="192" x2="160" y2="160" stroke="#f97316" stroke-width="4.5" stroke-linecap="round" />
+                    <!-- Main High-Contrast Needle -->
+                    <line x1="160" y1="160" x2="160" y2="26" stroke="#f97316" stroke-width="3" stroke-linecap="round" />
+                    <!-- Precision Tip -->
+                    <circle cx="160" cy="26" r="2.2" fill="#fed7aa" />
+                    <!-- Center Cap -->
+                    <circle cx="160" cy="160" r="7.5" fill="#18181b" stroke="#f97316" stroke-width="2.5" />
+                    <circle cx="160" cy="160" r="2.5" fill="#fafafa" />
+                </g>
+            </svg>
+        </div>
+
+        <!-- Subtle Toast Notification Banner (Replaces alert() for Wake Lock feedback) -->
+        <div id="statusToast" class="h-6 mt-1 flex items-center justify-center">
+            <p id="toastText" class="text-xs text-zinc-500 transition-opacity duration-300 opacity-0"></p>
+        </div>
+    </main>
+
+    <!-- Bottom Thumb-Zone Controls: Large, Ergonomic One-Handed Touch Targets -->
+    <footer class="w-full max-w-md mx-auto px-4 pb-6 pt-2 flex flex-col gap-3 z-10">
+        <div class="grid grid-cols-5 gap-3">
+            <!-- Pause / Resume Toggle (2 columns wide) -->
+            <button id="pauseResumeBtn" type="button"
+                class="col-span-2 h-16 rounded-2xl bg-surfaceHighlight hover:bg-zinc-800 active:scale-[0.98] border border-zinc-700/80 flex flex-col items-center justify-center gap-0.5 text-zinc-100 font-semibold transition-all touch-manipulation shadow-lg">
+                <span id="pauseResumeLabel" class="text-base tracking-tight">Pause</span>
+                <span id="pauseResumeSub" class="text-[11px] font-normal text-zinc-400">Hold time</span>
+            </button>
+
+            <!-- Primary Prominent 'Reset to 0' Button (3 columns wide for effortless thumb press) -->
+            <button id="resetBtn" type="button"
+                class="col-span-3 h-16 rounded-2xl bg-orange-600 hover:bg-orange-500 active:bg-orange-700 active:scale-[0.98] flex flex-col items-center justify-center gap-0.5 text-white font-bold transition-all touch-manipulation shadow-lg shadow-orange-950/40">
+                <span class="text-lg tracking-tight">Reset to 0</span>
+                <span class="text-[11px] font-medium text-orange-100/90">Snap to 12 &amp; start</span>
+            </button>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * Model Glue Cure Timer
+         * High-precision performance.now() timing with smooth/tick modes,
+         * elapsed arc visualization, and Screen Wake Lock API integration.
+         */
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DOM Elements ---
+            const dialMarkings = document.getElementById('dialMarkings');
+            const secondHand = document.getElementById('secondHand');
+            const progressArc = document.getElementById('progressArc');
+            const lapRing = document.getElementById('lapRing');
+            const digitalReadout = document.getElementById('digitalReadout');
+            const dialStatusLabel = document.getElementById('dialStatusLabel');
+
+            const resetBtn = document.getElementById('resetBtn');
+            const pauseResumeBtn = document.getElementById('pauseResumeBtn');
+            const pauseResumeLabel = document.getElementById('pauseResumeLabel');
+            const pauseResumeSub = document.getElementById('pauseResumeSub');
+
+            const motionModeBtn = document.getElementById('motionModeBtn');
+            const motionModeText = document.getElementById('motionModeText');
+            const wakeLockBtn = document.getElementById('wakeLockBtn');
+            const wakeLockDot = document.getElementById('wakeLockDot');
+            const wakeLockText = document.getElementById('wakeLockText');
+            const toastText = document.getElementById('toastText');
+
+            // --- Timer & UI State ---
+            let isRunning = true;
+            let isSmoothSweep = true; // Defaults to smooth continuous sweep
+            let startTime = performance.now();
+            let accumulatedBeforePause = 0; // Milliseconds elapsed before pausing
+            let animationFrameId = null;
+
+            // Arc geometry constant (r = 134 -> 2 * PI * 134)
+            const ARC_CIRCUMFERENCE = 2 * Math.PI * 134;
+
+            // --- Wake Lock State ---
+            let wakeLockSentinel = null;
+            let userWantsWakeLock = true; // Automatically try to keep screen awake on load
+            let toastTimeout = null;
+
+            /**
+             * Displays a subtle non-intrusive status message below the dial.
+             */
+            function showToast(message, duration = 2800) {
+                toastText.textContent = message;
+                toastText.classList.remove('opacity-0');
+                toastText.classList.add('opacity-100');
+                clearTimeout(toastTimeout);
+                toastTimeout = setTimeout(() => {
+                    toastText.classList.remove('opacity-100');
+                    toastText.classList.add('opacity-0');
+                }, duration);
+            }
+
+            /**
+             * Generates the 60 crisp second ticks and 5-second interval markers (5..60)
+             * inside the SVG clockface.
+             */
+            function buildClockFace() {
+                const svgNS = 'http://www.w3.org/2000/svg';
+                const cx = 160;
+                const cy = 160;
+
+                for (let i = 0; i < 60; i++) {
+                    const angleDeg = i * 6;
+                    const angleRad = (angleDeg - 90) * (Math.PI / 180);
+                    const isMajor = i % 5 === 0;
+
+                    // Outer and inner radii for ticks
+                    const rOuter = 143;
+                    const rInner = isMajor ? 131 : 137;
+
+                    const x1 = cx + rOuter * Math.cos(angleRad);
+                    const y1 = cy + rOuter * Math.sin(angleRad);
+                    const x2 = cx + rInner * Math.cos(angleRad);
+                    const y2 = cy + rInner * Math.sin(angleRad);
+
+                    const tick = document.createElementNS(svgNS, 'line');
+                    tick.setAttribute('x1', x1.toFixed(2));
+                    tick.setAttribute('y1', y1.toFixed(2));
+                    tick.setAttribute('x2', x2.toFixed(2));
+                    tick.setAttribute('y2', y2.toFixed(2));
+                    tick.setAttribute('stroke', isMajor ? '#f4f4f5' : '#52525b');
+                    tick.setAttribute('stroke-width', isMajor ? '2.4' : '1.2');
+                    tick.setAttribute('stroke-linecap', 'round');
+                    dialMarkings.appendChild(tick);
+
+                    // Add crisp 5-second numerals (60 at top, then 5, 10, ... 55)
+                    if (isMajor) {
+                        const rText = 114;
+                        const tx = cx + rText * Math.cos(angleRad);
+                        const ty = cy + rText * Math.sin(angleRad);
+                        const labelValue = i === 0 ? '60' : String(i);
+
+                        const text = document.createElementNS(svgNS, 'text');
+                        text.setAttribute('x', tx.toFixed(2));
+                        text.setAttribute('y', ty.toFixed(2));
+                        text.setAttribute('text-anchor', 'middle');
+                        text.setAttribute('dominant-baseline', 'central');
+                        text.setAttribute('class', i === 0 
+                            ? 'font-mono text-[13px] font-bold fill-orange-500' 
+                            : 'font-mono text-[12px] font-medium fill-zinc-300');
+                        text.textContent = labelValue;
+                        dialMarkings.appendChild(text);
+                    }
+                }
+            }
+
+            /**
+             * Formats total elapsed seconds cleanly for the dial readout.
+             * Under 60s: "14.2s" (or "14s" in tick mode)
+             * 60s and above: "1m 15s"
+             */
+            function formatElapsed(totalSeconds) {
+                if (totalSeconds < 60) {
+                    if (isSmoothSweep) {
+                        return totalSeconds.toFixed(1).padStart(4, '0') + 's';
+                    }
+                    return String(Math.floor(totalSeconds)).padStart(2, '0') + 's';
+                }
+                const mins = Math.floor(totalSeconds / 60);
+                const secs = Math.floor(totalSeconds % 60);
+                return `${mins}m ${String(secs).padStart(2, '0')}s`;
+            }
+
+            /**
+             * Updates the second hand angle, elapsed trail arc, and digital readout.
+             */
+            function renderFrame(now) {
+                const elapsedMs = isRunning 
+                    ? accumulatedBeforePause + (now - startTime)
+                    : accumulatedBeforePause;
+
+                const totalSeconds = Math.max(0, elapsedMs / 1000);
+                const displaySeconds = isSmoothSweep ? totalSeconds : Math.floor(totalSeconds);
+
+                // Calculate position within the 60-second dial (0 to 59.999...)
+                const secondsInMinute = displaySeconds % 60;
+                const angle = secondsInMinute * 6; // 360 degrees / 60 seconds = 6 deg/sec
+
+                // Rotate second hand
+                secondHand.setAttribute('transform', `rotate(${angle.toFixed(3)} 160 160)`);
+
+                // Update elapsed time arc (fills from 0 to 60s)
+                const progressFraction = secondsInMinute / 60;
+                const dashOffset = ARC_CIRCUMFERENCE * (1 - progressFraction);
+                progressArc.setAttribute('stroke-dashoffset', dashOffset.toFixed(2));
+
+                // Show subtle dashed inner ring once past 1 full minute (60s)
+                if (totalSeconds >= 60) {
+                    lapRing.setAttribute('stroke-opacity', '0.45');
+                } else {
+                    lapRing.setAttribute('stroke-opacity', '0');
+                }
+
+                // Update digital counter
+                digitalReadout.textContent = formatElapsed(displaySeconds);
+
+                if (isRunning) {
+                    animationFrameId = requestAnimationFrame(renderFrame);
+                }
+            }
+
+            /**
+             * Snaps the second hand straight to 12 o'clock (0s) and immediately runs.
+             */
+            function handleReset() {
+                accumulatedBeforePause = 0;
+                startTime = performance.now();
+                isRunning = true;
+
+                // Update Pause/Resume button UI to active running state
+                pauseResumeLabel.textContent = 'Pause';
+                pauseResumeSub.textContent = 'Hold time';
+                pauseResumeBtn.classList.remove('border-orange-500/60', 'bg-orange-950/20');
+                dialStatusLabel.textContent = 'CURING';
+                dialStatusLabel.classList.remove('fill-amber-400');
+                dialStatusLabel.classList.add('fill-zinc-500');
+
+                // Subtle haptic feedback if supported on mobile
+                if (navigator.vibrate) {
+                    navigator.vibrate(25);
+                }
+
+                cancelAnimationFrame(animationFrameId);
+                renderFrame(startTime);
+            }
+
+            /**
+             * Toggles between paused and running states without resetting elapsed time.
+             */
+            function handlePauseResume() {
+                const now = performance.now();
+                if (isRunning) {
+                    // Pause
+                    accumulatedBeforePause += (now - startTime);
+                    isRunning = false;
+                    cancelAnimationFrame(animationFrameId);
+                    renderFrame(now);
+
+                    pauseResumeLabel.textContent = 'Resume';
+                    pauseResumeSub.textContent = 'Paused';
+                    pauseResumeBtn.classList.add('border-orange-500/60', 'bg-orange-950/20');
+                    dialStatusLabel.textContent = 'PAUSED';
+                    dialStatusLabel.classList.remove('fill-zinc-500');
+                    dialStatusLabel.classList.add('fill-amber-400');
+                } else {
+                    // Resume
+                    startTime = now;
+                    isRunning = true;
+
+                    pauseResumeLabel.textContent = 'Pause';
+                    pauseResumeSub.textContent = 'Hold time';
+                    pauseResumeBtn.classList.remove('border-orange-500/60', 'bg-orange-950/20');
+                    dialStatusLabel.textContent = 'CURING';
+                    dialStatusLabel.classList.remove('fill-amber-400');
+                    dialStatusLabel.classList.add('fill-zinc-500');
+
+                    renderFrame(now);
+                }
+
+                if (navigator.vibrate) {
+                    navigator.vibrate(15);
+                }
+            }
+
+            /**
+             * Toggles between smooth continuous sweep and classic 1-second quartz tick.
+             */
+            function handleMotionToggle() {
+                isSmoothSweep = !isSmoothSweep;
+                motionModeText.textContent = isSmoothSweep ? 'Sweep' : '1s Tick';
+                renderFrame(performance.now());
+                showToast(isSmoothSweep ? 'Smooth continuous sweep' : '1-second quartz tick');
+            }
+
+            // --- Screen Wake Lock API Integration ---
+            function updateWakeLockUI(active) {
+                if (active) {
+                    wakeLockDot.classList.remove('bg-zinc-600');
+                    wakeLockDot.classList.add('bg-emerald-400', 'shadow-[0_0_8px_#34d399]');
+                    wakeLockText.textContent = 'Screen Awake: On';
+                    wakeLockText.classList.remove('text-zinc-300');
+                    wakeLockText.classList.add('text-zinc-100');
+                } else {
+                    wakeLockDot.classList.remove('bg-emerald-400', 'shadow-[0_0_8px_#34d399]');
+                    wakeLockDot.classList.add('bg-zinc-600');
+                    wakeLockText.textContent = 'Screen Awake: Off';
+                    wakeLockText.classList.remove('text-zinc-100');
+                    wakeLockText.classList.add('text-zinc-300');
+                }
+            }
+
+            async function requestWakeLock(silent = false) {
+                if (!('wakeLock' in navigator)) {
+                    updateWakeLockUI(false);
+                    if (!silent) {
+                        showToast('Wake Lock not supported on this browser');
+                    }
+                    return;
+                }
+
+                try {
+                    wakeLockSentinel = await navigator.wakeLock.request('screen');
+                    updateWakeLockUI(true);
+
+                    wakeLockSentinel.addEventListener('release', () => {
+                        updateWakeLockUI(false);
+                    });
+                } catch (err) {
+                    updateWakeLockUI(false);
+                    if (!silent) {
+                        showToast('Tap "Screen Awake" to keep display on');
+                    }
+                }
+            }
+
+            async function releaseWakeLock() {
+                if (wakeLockSentinel) {
+                    try {
+                        await wakeLockSentinel.release();
+                    } catch (err) {
+                        // Ignore release errors if already released
+                    }
+                    wakeLockSentinel = null;
+                }
+                updateWakeLockUI(false);
+            }
+
+            async function handleWakeLockToggle() {
+                userWantsWakeLock = !userWantsWakeLock;
+                if (userWantsWakeLock) {
+                    await requestWakeLock(false);
+                    if (wakeLockSentinel) {
+                        showToast('Screen will stay awake while timing');
+                    }
+                } else {
+                    await releaseWakeLock();
+                    showToast('Normal screen sleep restored');
+                }
+            }
+
+            // Re-acquire Wake Lock automatically if user switches apps and comes back
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible' && userWantsWakeLock) {
+                    requestWakeLock(true);
+                }
+            });
+
+            // Also attempt Wake Lock on first user interaction in case browser blocks auto-request on load
+            function unlockWakeLockOnFirstGesture() {
+                if (userWantsWakeLock && !wakeLockSentinel) {
+                    requestWakeLock(true);
+                }
+                document.removeEventListener('pointerdown', unlockWakeLockOnFirstGesture);
+            }
+            document.addEventListener('pointerdown', unlockWakeLockOnFirstGesture);
+
+            // --- Event Listeners ---
+            resetBtn.addEventListener('click', handleReset);
+            pauseResumeBtn.addEventListener('click', handlePauseResume);
+            motionModeBtn.addEventListener('click', handleMotionToggle);
+            wakeLockBtn.addEventListener('click', handleWakeLockToggle);
+
+            // Keyboard shortcuts for desktop/workbench convenience (Space = Reset, P = Pause)
+            document.addEventListener('keydown', (e) => {
+                if (e.code === 'Space' || e.key === 'r' || e.key === 'R') {
+                    e.preventDefault();
+                    handleReset();
+                } else if (e.key === 'p' || e.key === 'P') {
+                    e.preventDefault();
+                    handlePauseResume();
+                }
+            });
+
+            // --- Initialize ---
+            buildClockFace();
+            requestWakeLock(true);
+            renderFrame(startTime);
+        });
+    </script>
+</body>
+</html>
