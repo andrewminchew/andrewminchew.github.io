@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Dinner Plan">
+<meta name="theme-color" content="#eef2f6">
+<title>Dinner Plan</title>
+<style>
+:root{
+  --bg:#eef2f6;--card:#fff;--ink:#0f1f2e;--mute:#6b7a8a;--line:#dbe3ea;
+  --chip:#e1e9fb;--chipline:#b9c9f0;--chipink:#14306f;
+  --btn:#2447a6;--btnink:#fff;--sun:#f3b72f;--sunink:#2a1d00;--danger:#c0392b;--over:rgba(36,71,166,.13);
+  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0c1218;--card:#141c24;--ink:#e8eef5;--mute:#8b9aab;--line:#243040;
+  --chip:#172545;--chipline:#2a3f78;--chipink:#cfdcff;
+  --btn:#7fa2ff;--btnink:#0c1218;--danger:#ff7a6b;--over:rgba(127,162,255,.16);
+}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+body.dragging{user-select:none;-webkit-user-select:none}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh;position:relative}
+header{display:flex;align-items:center;gap:6px;padding:calc(var(--sat) + 8px) 12px 8px;background:var(--card);border-bottom:1px solid var(--line)}
+h1{flex:1;margin:0;font:700 21px ui-rounded,"SF Pro Rounded",-apple-system,sans-serif;letter-spacing:-.01em}
+.hb{display:flex;align-items:center;gap:5px;height:32px;padding:0 11px;border:0;border-radius:16px;background:var(--bg);color:var(--ink);font:600 13px -apple-system,sans-serif}
+.hb svg{width:15px;height:15px}
+.hb.busy svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+nav{position:relative;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:var(--sab)}
+nav button.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0 6px;border:0;background:none;color:var(--mute);font:600 11px -apple-system,sans-serif}
+nav button.tab svg{width:23px;height:23px}
+nav button.tab.on{color:var(--btn)}
+#trash{position:absolute;inset:0;display:none;align-items:center;justify-content:center;gap:8px;background:var(--danger);color:#fff;font-weight:700;font-size:15px;padding-bottom:var(--sab)}
+#trash svg{width:20px;height:20px}
+body.dragging #trash{display:flex}
+#trash.over{filter:brightness(.82)}
+
+/* agenda */
+.mon{padding:9px 14px 3px;font:700 13px ui-rounded,-apple-system,sans-serif;color:var(--mute)}
+.day{display:grid;grid-template-columns:38px 1fr 76px;gap:7px;padding:4px 10px 4px 8px;min-height:56px;background:var(--card);border-bottom:1px solid var(--line)}
+.day.sun{border-top:6px solid var(--bg)}
+.day.over{background:var(--over);box-shadow:inset 0 0 0 2px var(--btn)}
+.dcell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.dow{font-size:11px;color:var(--mute);font-weight:600}
+.dn{min-width:30px;height:27px;padding:0 3px;display:flex;align-items:center;justify-content:center;border-radius:9px;font:700 18px ui-rounded,-apple-system,sans-serif}
+.day.today .dn{background:var(--sun);color:var(--sunink)}
+.mcell{display:flex;align-items:center;min-width:0}
+.chip{width:100%;padding:6px 9px;border-radius:11px;background:var(--chip);border:1px solid var(--chipline);color:var(--chipink);touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.chip .nm{display:flex;gap:6px;align-items:center;font-weight:700;font-size:13.5px}
+.chip .nm span.t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grip{flex:none;font-size:11px;letter-spacing:-2px;opacity:.5}
+.chip .ac{margin-top:1px;font-size:11px;opacity:.9;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.chip.dragging{opacity:.3}
+.ghost{position:fixed;left:0;top:0;z-index:100;pointer-events:none;box-shadow:0 12px 30px rgba(0,0,0,.3);border-radius:11px}
+.empty{width:100%;padding:11px 8px;border:1.5px dashed var(--line);border-radius:11px;color:var(--mute);font-size:12.5px;text-align:center}
+.sched{display:flex;flex-direction:column;justify-content:center;min-width:0;font-size:10.5px;color:var(--mute);line-height:1.2}
+.sched .tm{font:700 13px ui-rounded,-apple-system,sans-serif;color:var(--ink)}
+.sched .nt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.sched .plus{opacity:.55}
+.foot{padding:14px 16px 22px;color:var(--mute);font-size:12px;text-align:center}
+.more{display:block;margin:10px auto 0;padding:9px 18px;border:0;border-radius:18px;background:var(--card);color:var(--btn);font:600 13px -apple-system,sans-serif}
+.banner{margin:10px 12px 0;padding:9px 11px;border-radius:11px;background:var(--sun);color:var(--sunink);font-size:12.5px}
+
+/* shared */
+.pad{padding:12px}
+.sec{margin:14px 4px 6px;font:700 15px ui-rounded,-apple-system,sans-serif}
+.card{background:var(--card);border-radius:14px;overflow:hidden}
+.note{padding:11px 12px;border-radius:12px;background:var(--card);color:var(--mute);font-size:13px}
+.primary{border:0;border-radius:12px;background:var(--btn);color:var(--btnink);font:700 15px -apple-system,sans-serif;padding:12px 16px}
+.primary.wide{display:block;width:100%;margin-top:10px}
+.ghostbtn{border:0;border-radius:12px;background:var(--bg);color:var(--ink);font:600 14px -apple-system,sans-serif;padding:11px 14px}
+.danger{color:var(--danger)}
+.chk{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.chk:last-child{border-bottom:0}
+.chk input{width:20px;height:20px;accent-color:var(--btn);flex:none}
+.chk .d{font-weight:700;width:68px;flex:none}
+.chk .m{color:var(--mute)}
+.item{align-items:flex-start}
+.item b{font-weight:700}
+.item small{color:var(--mute);font-size:12.5px}
+.item.off b,.item.off small{opacity:.4;text-decoration:line-through}
+.opts{display:flex;gap:16px;margin:2px 4px 0;font-size:13px;color:var(--mute)}
+.opts label{display:flex;align-items:center;gap:6px}
+.opts input{accent-color:var(--btn)}
+.seg{display:flex;gap:3px;padding:3px;border-radius:11px;background:var(--bg)}
+.seg button{flex:1;border:0;border-radius:9px;padding:7px 6px;background:none;color:var(--mute);font:600 13px -apple-system,sans-serif}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.lg{display:grid;grid-template-columns:62px 1fr auto;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+.lg:last-child{border-bottom:0}
+.lg .d{font-weight:700;font-size:13px}
+.lg .m{font-weight:600}
+.lg .a{color:var(--mute);font-size:12px}
+.pill{border:0;border-radius:12px;padding:5px 10px;font:700 12px -apple-system,sans-serif;background:var(--chip);color:var(--chipink)}
+.pill.skip{background:var(--sun);color:var(--sunink)}
+.mrow{display:flex;justify-content:space-between;gap:10px;padding:11px 12px;border-bottom:1px solid var(--line)}
+.mrow:last-child{border-bottom:0}
+.mrow .s{color:var(--mute);font-size:12.5px;text-align:right;flex:none}
+.warn{color:var(--danger);font-size:12px;font-weight:600}
+.leftover{padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px}
+.leftover:last-child{border-bottom:0}
+.leftover small{display:block;color:var(--mute);margin-top:2px}
+
+/* sheet */
+#sheet{position:fixed;inset:0;z-index:50;display:none}
+#sheet.open{display:block}
+#backdrop{position:absolute;inset:0;background:rgba(5,10,16,.45)}
+#sheetBody{position:absolute;left:0;right:0;bottom:0;max-height:88dvh;overflow-y:auto;background:var(--card);border-radius:20px 20px 0 0;padding:10px 16px calc(var(--sab) + 16px);animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+#sheetBody::before{content:"";display:block;width:38px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 10px}
+.sh-title{font:700 18px ui-rounded,-apple-system,sans-serif;margin-bottom:8px}
+.big{font:700 22px ui-rounded,-apple-system,sans-serif;margin:2px 0 6px}
+#sheetBody label.l{display:block;margin:12px 0 5px;font-weight:600;font-size:13px}
+#sheetBody label.l span{font-weight:400;color:var(--mute)}
+input[type=text],input[type=time],input[type=date],input[type=search],textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:11px;background:var(--bg);color:var(--ink);font:16px -apple-system,sans-serif;-webkit-appearance:none;appearance:none}
+textarea{resize:none}
+.quick{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.quick button{border:0;border-radius:15px;padding:7px 11px;background:var(--bg);color:var(--ink);font:600 13px -apple-system,sans-serif}
+.btns{display:flex;gap:8px;margin-top:16px}
+.btns>*{flex:1}
+.plist{margin-top:10px}
+.pi{display:flex;justify-content:space-between;gap:10px;width:100%;padding:12px 4px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:600 15px -apple-system,sans-serif;text-align:left}
+.pi small{color:var(--mute);font-weight:400;font-size:12.5px;flex:none}
+.pi.new{color:var(--btn)}
+details{margin-top:12px;font-size:13px}
+details summary{font-weight:600}
+details p{margin:6px 0 0;color:var(--mute)}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(var(--sab) + 70px);z-index:80;display:none;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;border-radius:13px;background:var(--ink);color:var(--bg);font-size:13.5px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#toast.show{display:flex}
+#toast button{border:0;background:none;color:var(--sun);font:700 14px -apple-system,sans-serif}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1 id="title">Dinner plan</h1>
+    <button class="hb" id="hCopy" aria-label="Copy agenda as text"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>Copy</button>
+    <button class="hb" id="hSync" aria-label="Sync meals from Google Sheet"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4"/></svg>Sync</button>
+    <button class="hb" id="hMore" aria-label="Settings and backup"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button>
+  </header>
+  <main id="main"></main>
+  <nav id="nav">
+    <button class="tab" data-v="agenda"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Agenda</button>
+    <button class="tab" data-v="shop"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>Shopping</button>
+    <button class="tab" data-v="history"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>History</button>
+    <div id="trash"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Drop here to remove</div>
+  </nav>
+</div>
+<div id="sheet"><div id="backdrop"></div><div id="sheetBody"></div></div>
+<div id="toast"></div>
+
+<script>
+/* ============================================================
+   SETUP: paste your Google Sheet URL between the quotes below.
+
+   Easiest option:  Share → "Anyone with the link" → Viewer, then paste the
+   normal sheet URL (the one you see in the browser).
+   Also works:      File → Share → Publish to web → CSV, then paste that link.
+
+   Sheet layout: one meal per block. Put the meal name in column A and
+   ingredients to the right of it or on the rows below. All of these work:
+       Tacos | ground beef | taco shells | tomato
+       Tacos | ground beef, taco shells, tomato
+       Tacos | ground beef        (next row)  (blank) | taco shells
+   A header row (e.g. "Meal | Ingredients") is skipped automatically.
+   Only the first tab (or the tab in your URL's gid) is read.
+   ============================================================ */
+const SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ3iAH4CZvgHiw7sFX2gxZ1vBakFT-gztj5W2S0NVQnkVj0Yy9Ym97dTqBx8ZVIf6hDLr3Uzjxd90Px/pub?output=csv";   // <-- PASTE YOUR GOOGLE SHEET URL HERE
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2,'0');
+const ymd = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse = k => { const [a,b,c] = k.split('-').map(Number); return new Date(a,b-1,c); };
+const addDays = (k,n) => { const d = parse(k); d.setDate(d.getDate()+n); return ymd(d); };
+const todayK = () => ymd(new Date());
+const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const DOWF = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const MONF = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const short = k => { const d = parse(k); return DOW[d.getDay()]+' '+(d.getMonth()+1)+'/'+d.getDate(); };
+const longDate = k => { const d = parse(k); return DOWF[d.getDay()]+', '+MONF[d.getMonth()]+' '+d.getDate(); };
+const fmtTime = t => { if(!t) return ''; let [h,m] = t.split(':').map(Number); const ap = h>=12?'p':'a'; h = h%12||12; return h+':'+pad(m)+ap; };
+const mealKey = n => String(n||'').trim().toLowerCase();
+const norm = s => s.toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim().split(' ')
+  .map(w => w.length>3 ? w.replace(/ies$/,'y').replace(/oes$/,'o').replace(/([^s])s$/,'$1') : w).join(' ');
+
+/* ---------- state ---------- */
+const KEY = 'dinnerPlanner.v1';
+const SAMPLE = [
+  ['Tacos','ground beef, taco shells, tomato, lettuce, shredded cheese, sour cream, taco seasoning'],
+  ['Burgers','ground beef, burger buns, tomato, lettuce, cheese slices, onion, pickles'],
+  ['Spaghetti & meatballs','spaghetti, meatballs, marinara sauce, parmesan, garlic bread'],
+  ['Sushi night','sushi rice, nori, cucumber, avocado, imitation crab, soy sauce'],
+  ['Chicken stir-fry','chicken breast, broccoli, bell pepper, soy sauce, rice, garlic'],
+  ['Sausage & veggie sheet pan','smoked sausage, potatoes, broccoli, olive oil'],
+  ['Breakfast for dinner','eggs, pancake mix, bacon, maple syrup'],
+  ['Quesadillas','tortillas, shredded cheese, chicken, salsa, sour cream']
+].map(([name,ing]) => ({name, ingredients: ing.split(', '), source:'sample'}));
+
+function load(){
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(KEY)); } catch(e){}
+  if(!s || !s.plan) s = {meals: SAMPLE, plan:{}, lastSync:null};
+  s.shop = Object.assign({off:{}, built:null, bullets:false, showMeals:true}, s.shop||{});
+  return s;
+}
+let S = load();
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
+
+let view = 'agenda', hv = 'log', hsort = 'old', hq = '', daysShown = 14;
+
+const E = k => S.plan[k] || (S.plan[k] = {meal:'',acc:'',time:'',note:'',status:''});
+const clean = k => { const e = S.plan[k]; if(e && !e.meal && !e.time && !e.note && !e.acc) delete S.plan[k]; };
+const findMeal = n => S.meals.find(m => mealKey(m.name) === mealKey(n));
+const snap = () => JSON.stringify(S.plan);
+const restore = s => () => { S.plan = JSON.parse(s); save(); render(); };
+const ensureVisible = k => { const n = Math.round((parse(k)-parse(todayK()))/864e5)+1; if(n>daysShown) daysShown = n; };
+
+function stats(){
+  const t = todayK(), st = {};
+  for(const [k,e] of Object.entries(S.plan)){
+    if(!e.meal || k>t || e.status==='skipped') continue;
+    const s = st[mealKey(e.meal)] || (st[mealKey(e.meal)] = {last:'',count:0});
+    s.count++; if(k>s.last) s.last = k;
+  }
+  return st;
+}
+function ago(k){
+  if(!k) return 'not yet';
+  const d = Math.round((parse(todayK())-parse(k))/864e5);
+  if(d<=0) return 'today'; if(d===1) return 'yesterday'; if(d<14) return d+'d ago';
+  if(d<60) return Math.round(d/7)+'w ago'; return Math.round(d/30)+'mo ago';
+}
+
+/* ---------- toast / sheet ---------- */
+let toastT;
+function toast(msg, undo, ms){
+  const t = $('#toast');
+  t.innerHTML = '<span>'+esc(msg)+'</span>'+(undo?'<button id="undo">Undo</button>':'');
+  t.classList.add('show');
+  if(undo) $('#undo').onclick = () => { undo(); t.classList.remove('show'); };
+  clearTimeout(toastT); toastT = setTimeout(()=>t.classList.remove('show'), ms || (undo?5500:2400));
+}
+let commitFn = null;
+function openSheet(html, mount, commit){
+  commitFn = commit || null;
+  $('#sheetBody').innerHTML = html; $('#sheetBody').scrollTop = 0;
+  $('#sheet').classList.add('open');
+  if(mount) mount($('#sheetBody'));
+}
+function closeSheet(){
+  const f = commitFn; commitFn = null;
+  $('#sheet').classList.remove('open');
+  if(f) f();
+}
+$('#backdrop').addEventListener('click', closeSheet);
+
+/* ---------- meal operations ---------- */
+function addCustomMeal(name){
+  name = name.trim();
+  let m = findMeal(name);
+  if(!m){ m = {name, ingredients:[], source:'custom'}; S.meals.push(m); save(); }
+  return m;
+}
+function assign(k, name){ const e = E(k); e.meal = name; e.status = ''; save(); render(); }
+
+function moveMeal(from, to){
+  const before = snap();
+  const src = S.plan[from];
+  const mv = {meal:src.meal, acc:src.acc};
+  src.meal = ''; src.acc = ''; src.status = ''; clean(from);
+  const dst = E(to);
+  const bumped = dst.meal ? {meal:dst.meal, acc:dst.acc} : null;
+  dst.meal = mv.meal; dst.acc = mv.acc; dst.status = '';
+  let msg = 'Moved '+mv.meal+' to '+short(to);
+  if(bumped){
+    let k = addDays(to,1);
+    for(let i=0;i<365 && S.plan[k] && S.plan[k].meal;i++) k = addDays(k,1);
+    const b = E(k); b.meal = bumped.meal; b.acc = bumped.acc; b.status = '';
+    ensureVisible(k);
+    msg += ' · bumped '+bumped.meal+' to '+short(k);
+  }
+  ensureVisible(to); save(); render(); toast(msg, restore(before), 6500);
+}
+function removeMeal(k){
+  const before = snap(), e = S.plan[k], name = e.meal;
+  e.meal = ''; e.acc = ''; e.status = ''; clean(k); save(); render();
+  toast('Removed '+name, restore(before));
+}
+
+/* ---------- picker ---------- */
+function openPicker(cb, title){
+  let sort = 'az', q = '', shown = [];
+  openSheet(`<div class="sh-title">${esc(title||'Choose a meal')}</div>
+    <input type="search" id="pq" placeholder="Search, or type a new meal" autocomplete="off" autocapitalize="sentences">
+    <div class="seg" style="margin-top:10px"><button data-s="az" class="on">A–Z</button><button data-s="old">Longest ago</button></div>
+    <div class="plist" id="pl"></div>`, root => {
+    const draw = () => {
+      const st = stats(), kq = mealKey(q);
+      shown = S.meals.filter(m => mealKey(m.name).includes(kq));
+      shown.sort(sort==='az' ? (a,b)=>a.name.localeCompare(b.name) : (a,b)=>{
+        const la = st[mealKey(a.name)]?.last||'', lb = st[mealKey(b.name)]?.last||'';
+        return la===lb ? a.name.localeCompare(b.name) : (la<lb?-1:1);
+      });
+      let h = '';
+      if(q.trim() && !findMeal(q)) h += `<button class="pi new" data-new="1">+ Add “${esc(q.trim())}” as a new meal</button>`;
+      h += shown.map((m,i)=>`<button class="pi" data-i="${i}"><span>${esc(m.name)}${m.source==='custom'?' ✎':''}</span><small>${ago(st[mealKey(m.name)]?.last)}</small></button>`).join('');
+      if(!shown.length && !q.trim()) h = '<div class="note">No meals yet. Type a name above to add one.</div>';
+      root.querySelector('#pl').innerHTML = h;
+    };
+    root.querySelector('#pq').addEventListener('input', e => { q = e.target.value; draw(); });
+    root.querySelector('.seg').addEventListener('click', e => {
+      const b = e.target.closest('button'); if(!b) return;
+      sort = b.dataset.s; root.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on', x===b)); draw();
+    });
+    root.querySelector('#pl').addEventListener('click', e => {
+      const b = e.target.closest('.pi'); if(!b) return;
+      const m = b.dataset.new ? addCustomMeal(q) : shown[+b.dataset.i];
+      closeSheet(); cb(m);
+    });
+    draw();
+  });
+}
+
+/* ---------- day + meal sheets ---------- */
+function openDaySheet(k){
+  const e = S.plan[k] || {};
+  openSheet(`<div class="sh-title">${esc(longDate(k))}</div>
+    <label class="l">Dinner time</label>
+    <div class="quick">${['17:00','17:30','18:00','18:30','19:00','19:30'].map(t=>`<button data-t="${t}">${fmtTime(t)}</button>`).join('')}<button data-t="">Clear</button></div>
+    <input type="time" id="fTime" value="${esc(e.time||'')}">
+    <label class="l">Schedule note <span>why we’re eating then</span></label>
+    <input type="text" id="fNote" placeholder="Kids at library, mom working late" value="${esc(e.note||'')}" autocapitalize="sentences">
+    <div class="btns">
+      <button class="ghostbtn" id="bMeal">${e.meal?'Change meal':'Choose meal'}</button>
+      <button class="primary" id="bDone">Done</button>
+    </div>`, root => {
+    root.querySelector('.quick').addEventListener('click', ev => { const b = ev.target.closest('button'); if(b) root.querySelector('#fTime').value = b.dataset.t; });
+    root.querySelector('#bDone').onclick = closeSheet;
+    root.querySelector('#bMeal').onclick = () => { closeSheet(); openPicker(m => assign(k, m.name)); };
+  }, () => {
+    const en = E(k); en.time = $('#fTime').value; en.note = $('#fNote').value.trim(); clean(k); save(); render();
+  });
+}
+
+function openMealSheet(k){
+  const e = S.plan[k], m = findMeal(e.meal), past = k <= todayK();
+  const ing = m ? m.ingredients : [];
+  openSheet(`<div class="sh-title">${esc(longDate(k))}</div>
+    <div class="big">${esc(e.meal)}</div>${m?'':'<div class="warn">Not in your meal list. Change it or sync again.</div>'}
+    <label class="l">Picky-eater accommodations <span>moves with the meal</span></label>
+    <textarea id="fAcc" rows="2" placeholder="Sauce on the side, plain noodles" autocapitalize="sentences">${esc(e.acc||'')}</textarea>
+    ${past?`<label class="l">Did we eat it?</label><div class="seg" id="st"><button data-s="" class="${e.status!=='skipped'?'on':''}">Ate it</button><button data-s="skipped" class="${e.status==='skipped'?'on':''}">Skipped</button></div>`:''}
+    <details><summary>Ingredients (${ing.length})</summary><p>${ing.length?esc(ing.join(', ')):'None on file. Add them in your Google Sheet, then sync.'}</p></details>
+    <div class="btns">
+      <button class="ghostbtn" id="bChange">Change meal</button>
+      <button class="ghostbtn danger" id="bRemove">${k<todayK()?'Delete entry':'Remove'}</button>
+      <button class="primary" id="bDone">Done</button>
+    </div>`, root => {
+    root.querySelector('#bDone').onclick = closeSheet;
+    root.querySelector('#bChange').onclick = () => { closeSheet(); openPicker(mm => assign(k, mm.name), 'Change meal'); };
+    root.querySelector('#bRemove').onclick = () => { commitFn = null; closeSheet(); removeMeal(k); };
+    const st = root.querySelector('#st');
+    if(st) st.addEventListener('click', ev => {
+      const b = ev.target.closest('button'); if(!b) return;
+      E(k).status = b.dataset.s; st.querySelectorAll('button').forEach(x=>x.classList.toggle('on', x===b));
+    });
+  }, () => { if(!S.plan[k]) return; S.plan[k].acc = $('#fAcc').value.trim(); save(); render(); });
+}
+
+function openLogSheet(){
+  openSheet(`<div class="sh-title">Log a past meal</div>
+    <label class="l">Date</label><input type="date" id="fDate" value="${addDays(todayK(),-1)}" max="${todayK()}">
+    <div class="btns"><button class="ghostbtn" id="bCancel">Cancel</button><button class="primary" id="bPick">Choose meal</button></div>`, root => {
+    root.querySelector('#bCancel').onclick = closeSheet;
+    root.querySelector('#bPick').onclick = () => {
+      const k = root.querySelector('#fDate').value; if(!k) return;
+      closeSheet();
+      openPicker(m => { const e = E(k); e.meal = m.name; e.status = ''; save(); render(); toast('Logged '+m.name+' on '+short(k)); }, 'Meal on '+short(k));
+    };
+  });
+}
+
+function openMealInfo(name){
+  const m = findMeal(name), st = stats()[mealKey(name)];
+  const dates = Object.keys(S.plan).filter(k => mealKey(S.plan[k].meal)===mealKey(name) && k<=todayK() && S.plan[k].status!=='skipped').sort().reverse().slice(0,6);
+  openSheet(`<div class="sh-title">${esc(m?m.name:name)}</div>
+    <div class="note">Last made ${ago(st?.last)}${st?' · '+st.count+' time'+(st.count>1?'s':''):''}${dates.length?'<br>'+dates.map(short).join(', '):''}</div>
+    <label class="l">Ingredients <span>${m?(m.source==='custom'?'added in app, so fill these in your Google Sheet':m.source==='sample'?'sample data':'from your Google Sheet'):''}</span></label>
+    <div>${m&&m.ingredients.length?esc(m.ingredients.join(', ')):'<span style="color:var(--mute)">None on file</span>'}</div>
+    <div class="btns">
+      ${m&&m.source==='custom'?'<button class="ghostbtn" id="bRen">Rename</button><button class="ghostbtn danger" id="bDel">Delete</button>':''}
+      <button class="primary" id="bDone">Done</button></div>`, root => {
+    root.querySelector('#bDone').onclick = closeSheet;
+    const r = root.querySelector('#bRen'), d = root.querySelector('#bDel');
+    if(r) r.onclick = () => {
+      const nn = (prompt('Rename meal', m.name)||'').trim(); if(!nn || nn===m.name) return;
+      if(findMeal(nn)) { toast('A meal with that name already exists'); return; }
+      Object.values(S.plan).forEach(e => { if(mealKey(e.meal)===mealKey(m.name)) e.meal = nn; });
+      m.name = nn; save(); closeSheet(); render();
+    };
+    if(d) d.onclick = () => {
+      if(!confirm('Delete “'+m.name+'” from your meal list? Past and planned days that use it will keep the name.')) return;
+      S.meals = S.meals.filter(x => x!==m); save(); closeSheet(); render();
+    };
+  });
+}
+
+/* ---------- copy agenda ---------- */
+async function copyText(t, msg){
+  try { await navigator.clipboard.writeText(t); }
+  catch(e){ const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText='position:fixed;opacity:0;top:0'; document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0,99999); document.execCommand('copy'); ta.remove(); }
+  toast(msg || 'Copied');
+}
+function agendaText(n, withAcc){
+  const t = todayK(); const lines = ['Dinner plan'];
+  for(let i=0;i<n;i++){
+    const k = addDays(t,i), e = S.plan[k] || {};
+    let l = short(k)+': '+(e.meal||'—');
+    if(e.time) l += ' @ '+fmtTime(e.time);
+    if(e.note) l += ' ('+e.note+')';
+    if(withAcc && e.acc) l += ' ['+e.acc+']';
+    lines.push(l);
+  }
+  return lines.join('\n');
+}
+function openCopyAgenda(){
+  let n = 7, acc = false;
+  openSheet(`<div class="sh-title">Copy dinner plan</div>
+    <div class="seg" id="cn"><button data-n="7" class="on">Next 7 days</button><button data-n="14">Next 14 days</button></div>
+    <label class="chk" style="padding:12px 0;border:0"><input type="checkbox" id="cAcc"><span>Include picky-eater accommodations</span></label>
+    <textarea id="cPrev" rows="9" readonly style="font-size:14px"></textarea>
+    <div class="btns"><button class="ghostbtn" id="bX">Close</button><button class="primary" id="bC">Copy text</button></div>`, root => {
+    const draw = () => { root.querySelector('#cPrev').value = agendaText(n, acc); };
+    root.querySelector('#cn').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; n = +b.dataset.n; root.querySelectorAll('#cn button').forEach(x=>x.classList.toggle('on',x===b)); draw(); });
+    root.querySelector('#cAcc').onchange = e => { acc = e.target.checked; draw(); };
+    root.querySelector('#bX').onclick = closeSheet;
+    root.querySelector('#bC').onclick = () => { copyText(agendaText(n, acc), 'Dinner plan copied'); closeSheet(); };
+    draw();
+  });
+}
+
+/* ---------- sync from Google Sheet ---------- */
+function csvUrl(u){
+  u = u.trim();
+  if(/\/pubhtml/.test(u)) return u.replace('pubhtml','pub')+(u.includes('?')?'&':'?')+'output=csv';
+  const m = u.match(/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+  if(!m || /\/d\/e\//.test(u) || /output=csv|out:csv|format=csv/.test(u)) return u;
+  const gid = (u.match(/[#?&]gid=(\d+)/)||[])[1];
+  return 'https://docs.google.com/spreadsheets/d/'+m[1]+'/gviz/tq?tqx=out:csv'+(gid?'&gid='+gid:'');
+}
+function parseCSV(t){
+  const rows = []; let r = [], c = '', q = false;
+  for(let i=0;i<t.length;i++){
+    const ch = t[i];
+    if(q){ if(ch==='"'){ if(t[i+1]==='"'){ c+='"'; i++; } else q = false; } else c += ch; }
+    else if(ch==='"') q = true;
+    else if(ch===','){ r.push(c); c = ''; }
+    else if(ch==='\n' || ch==='\r'){ if(ch==='\r' && t[i+1]==='\n') i++; r.push(c); c = ''; rows.push(r); r = []; }
+    else c += ch;
+  }
+  if(c!=='' || r.length){ r.push(c); rows.push(r); }
+  return rows;
+}
+function parseSheet(txt){
+  const rows = parseCSV(txt.replace(/^\uFEFF/,'')).filter(r => r.some(x => x.trim()));
+  if(!rows.length) return [];
+  const h = rows[0].map(x => x.trim().toLowerCase());
+  if(h.some(x => /ingredient/.test(x)) || /^(meals?|names?|dinners?|recipes?)$/.test(h[0])) rows.shift();
+  const map = new Map(); let cur = null;
+  for(const r of rows){
+    const first = (r[0]||'').trim();
+    if(first){ cur = map.get(mealKey(first)); if(!cur){ cur = {name:first, ingredients:[]}; map.set(mealKey(first), cur); } }
+    if(!cur) continue;
+    r.slice(1).forEach(cell => cell.split(/[,;\n]/).map(x => x.trim()).filter(Boolean).forEach(i => {
+      if(!cur.ingredients.some(x => norm(x)===norm(i))) cur.ingredients.push(i);
+    }));
+  }
+  return [...map.values()];
+}
+async function syncMeals(){
+  if(!SHEET_URL.trim()){ toast('Paste your Google Sheet URL into SHEET_URL at the top of the code first', null, 4500); return; }
+  const btn = $('#hSync'); btn.classList.add('busy');
+  try {
+    const res = await fetch(csvUrl(SHEET_URL), {cache:'no-store'});
+    if(!res.ok) throw new Error('Google returned '+res.status);
+    const txt = await res.text();
+    if(/^\s*<(!doctype|html)/i.test(txt)) throw new Error('Sheet isn’t shared. Set it to “Anyone with the link”.');
+    const fresh = parseSheet(txt);
+    if(!fresh.length) throw new Error('No meals found in the sheet');
+    const keep = S.meals.filter(m => m.source==='custom' && !fresh.some(f => mealKey(f.name)===mealKey(m.name)));
+    S.meals = fresh.map(m => ({...m, source:'sheet'})).concat(keep);
+    S.lastSync = Date.now(); save();
+    const t = todayK();
+    const missing = [...new Set(Object.entries(S.plan).filter(([k,e]) => k>=t && e.meal && !findMeal(e.meal)).map(([,e]) => e.meal))];
+    render();
+    toast('Synced '+fresh.length+' meals'+(missing.length?' · '+missing.length+' planned meal'+(missing.length>1?'s':'')+' no longer in the sheet (marked ⚠)':''), null, missing.length?6000:2600);
+  } catch(err){
+    toast('Sync failed: '+err.message, null, 5000);
+  } finally { btn.classList.remove('busy'); }
+}
+
+/* ---------- settings / backup ---------- */
+function openSettings(){
+  const sheetMeals = S.meals.filter(m => m.source==='sheet').length, custom = S.meals.filter(m => m.source==='custom').length;
+  openSheet(`<div class="sh-title">Meals and backup</div>
+    <div class="note">${S.meals.length} meals${sheetMeals?' · '+sheetMeals+' from your sheet':''}${custom?' · '+custom+' added in app':''}<br>${S.lastSync?'Last synced '+new Date(S.lastSync).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'Not synced yet'}${SHEET_URL.trim()?'':'<br><b>No sheet URL set</b>. Paste it into SHEET_URL in the code.'}</div>
+    <label class="l">Backup <span>everything is stored on this phone only</span></label>
+    <div class="btns" style="margin-top:0"><button class="ghostbtn" id="bBk">Copy backup</button></div>
+    <label class="l">Restore from backup</label>
+    <textarea id="fRes" rows="3" placeholder="Paste backup text here" style="font-size:14px"></textarea>
+    <div class="btns"><button class="ghostbtn" id="bRes">Restore</button><button class="primary" id="bDone">Done</button></div>`, root => {
+    root.querySelector('#bDone').onclick = closeSheet;
+    root.querySelector('#bBk').onclick = () => copyText(JSON.stringify(S), 'Backup copied');
+    root.querySelector('#bRes').onclick = () => {
+      try {
+        const o = JSON.parse(root.querySelector('#fRes').value);
+        if(!o.plan || !o.meals) throw 0;
+        if(!confirm('Replace everything on this phone with the backup?')) return;
+        localStorage.setItem(KEY, JSON.stringify(o)); S = load(); closeSheet(); render(); toast('Backup restored');
+      } catch(e){ toast('That doesn’t look like a backup'); }
+    };
+  });
+}
+
+/* ---------- shopping ---------- */
+const upcomingPlanned = () => { const t = todayK(); return Object.keys(S.plan).filter(k => k>=t && S.plan[k].meal).sort(); };
+const sigNow = () => upcomingPlanned().filter(k => !S.shop.off[k]).map(k => k+':'+S.plan[k].meal).join('|');
+function mealsLabel(it){
+  const c = {}; it.meals.forEach(m => c[m] = (c[m]||0)+1);
+  return Object.entries(c).map(([m,n]) => n>1 ? m+' ×'+n : m).join(', ');
+}
+function buildShopping(){
+  const days = upcomingPlanned().filter(k => !S.shop.off[k]);
+  const prev = {}; (S.shop.built?.items||[]).forEach(i => prev[i.key] = i.on);
+  const map = new Map(), noIng = new Set();
+  for(const k of days){
+    const nm = S.plan[k].meal, m = findMeal(nm);
+    if(!m || !m.ingredients.length){ noIng.add(nm); continue; }
+    for(const ing of m.ingredients){
+      const key = norm(ing); let it = map.get(key);
+      if(!it){ it = {key, name:ing, meals:[], on: prev[key]!==false}; map.set(key, it); }
+      it.meals.push(nm);
+    }
+  }
+  S.shop.built = {at: Date.now(), sig: sigNow(), days: days.length, noIng:[...noIng], items:[...map.values()].sort((a,b)=>a.name.localeCompare(b.name))};
+  save(); render();
+}
+function shopText(){
+  const b = S.shop.built; if(!b) return '';
+  return b.items.filter(i => i.on).map(i => (S.shop.bullets?'- ':'')+i.name+(S.shop.showMeals?' - '+mealsLabel(i):'')).join('\n');
+}
+
+/* ---------- views ---------- */
+function renderAgenda(){
+  const t = todayK(); let h = '', lastMon = -1;
+  if(S.meals.some(m => m.source==='sample')) h += '<div class="banner">Showing sample meals. Add your sheet URL in the code, then tap Sync.</div>';
+  for(let i=0;i<daysShown;i++){
+    const k = addDays(t,i), d = parse(k), e = S.plan[k] || {};
+    if(d.getMonth()!==lastMon){ h += `<div class="mon">${MONF[d.getMonth()]}</div>`; lastMon = d.getMonth(); }
+    const chip = e.meal
+      ? `<div class="chip" data-act="meal" data-date="${k}"><div class="nm"><span class="grip">⋮⋮</span><span class="t">${esc(e.meal)}</span>${findMeal(e.meal)?'':'<span class="warn">⚠</span>'}</div>${e.acc?`<div class="ac">↳ ${esc(e.acc)}</div>`:''}</div>`
+      : `<div class="empty" data-act="pick">+ Add dinner</div>`;
+    h += `<div class="day${k===t?' today':''}${d.getDay()===0&&i>0?' sun':''}" data-date="${k}">
+      <div class="dcell" data-act="sched"><span class="dow">${DOW[d.getDay()]}</span><span class="dn">${d.getDate()}</span></div>
+      <div class="mcell">${chip}</div>
+      <div class="sched" data-act="sched">${e.time?`<span class="tm">${fmtTime(e.time)}</span>`:''}${e.note?`<span class="nt">${esc(e.note)}</span>`:''}${!e.time&&!e.note?'<span class="plus">+ time, note</span>':''}</div></div>`;
+  }
+  h += '<button class="more" data-act="more">Show another week</button><div class="foot">Tap a day to set time and notes. Tap a meal to edit it, or press and hold to drag it to another day.</div>';
+  return h;
+}
+
+function renderShop(){
+  const days = upcomingPlanned(), sh = S.shop, b = sh.built;
+  let h = '<div class="pad">';
+  if(!days.length) h += '<div class="note">Nothing planned yet. Add dinners on the Agenda tab, then build your list here.</div>';
+  else {
+    h += '<div class="sec" style="margin-top:2px">Build from</div><div class="card">'+days.map(k =>
+      `<label class="chk"><input type="checkbox" data-act="shopday" data-k="${k}" ${sh.off[k]?'':'checked'}><span class="d">${short(k)}</span><span class="m">${esc(S.plan[k].meal)}</span></label>`).join('')+'</div>';
+    h += '<button class="primary wide" data-act="build">Build shopping list</button>';
+  }
+  if(b){
+    const on = b.items.filter(i => i.on).length;
+    if(b.sig !== sigNow()) h += '<div class="banner" style="margin:10px 0 0">The agenda changed since you built this list. Tap Build to refresh.</div>';
+    h += `<div class="sec">${b.items.length} items from ${b.days} dinner${b.days===1?'':'s'}</div>
+      <div class="opts"><label><input type="checkbox" data-act="optMeals" ${sh.showMeals?'checked':''}>Show meals</label><label><input type="checkbox" data-act="optBul" ${sh.bullets?'checked':''}>“- ” bullets</label></div>
+      <button class="primary wide" data-act="copyShop" ${on?'':'disabled'}>Copy ${on} item${on===1?'':'s'}</button>
+      <div class="note" style="margin-top:10px">Uncheck anything you already have. Unchecked items aren’t copied.</div>
+      <div class="card" style="margin-top:10px">${b.items.map((i,n)=>`<label class="chk item${i.on?'':' off'}"><input type="checkbox" data-act="itemOn" data-i="${n}" ${i.on?'checked':''}><span><b>${esc(i.name)}</b>${i.meals.length?` <small>${esc(mealsLabel(i))}</small>`:''}</span></label>`).join('')||'<div class="note">No ingredients found.</div>'}</div>`;
+    if(b.noIng.length) h += `<div class="note" style="margin-top:10px">No ingredients on file for ${esc(b.noIng.join(', '))}. Backfill them in your Google Sheet, then Sync and rebuild.</div>`;
+  }
+  return h + '</div>';
+}
+
+function renderHistory(){
+  const t = todayK(), st = stats();
+  let h = `<div class="pad"><div class="seg"><button data-act="hv" data-v="log" class="${hv==='log'?'on':''}">Log</button><button data-act="hv" data-v="meals" class="${hv==='meals'?'on':''}">By meal</button></div>`;
+  if(hv==='log'){
+    h += '<button class="primary wide" data-act="logNew">Log a past meal</button>';
+    const left = Object.keys(S.plan).filter(k => k<=t && k>=addDays(t,-21) && S.plan[k].meal && S.plan[k].status==='skipped').sort().reverse();
+    if(left.length) h += '<div class="sec">Skipped lately, so you may still have the food</div><div class="card">'+left.map(k => {
+      const m = findMeal(S.plan[k].meal);
+      return `<div class="leftover" data-act="logrow" data-k="${k}"><b>${esc(S.plan[k].meal)}</b> <span style="color:var(--mute)">${short(k)}</span><small>${m&&m.ingredients.length?esc(m.ingredients.join(', ')):'No ingredients on file'}</small></div>`;
+    }).join('')+'</div>';
+    const ks = Object.keys(S.plan).filter(k => k<=t && S.plan[k].meal).sort().reverse().slice(0,120);
+    h += '<div class="sec">Meal log</div>';
+    h += ks.length ? '<div class="card">'+ks.map(k => { const e = S.plan[k], sk = e.status==='skipped';
+      return `<div class="lg" data-act="logrow" data-k="${k}"><span class="d">${short(k)}</span><span><span class="m">${esc(e.meal)}</span>${e.acc?`<br><span class="a">↳ ${esc(e.acc)}</span>`:''}</span><button class="pill${sk?' skip':''}" data-act="tog" data-k="${k}">${sk?'Skipped':'Ate it'}</button></div>`;
+    }).join('')+'</div>' : '<div class="note">Past dinners show up here automatically. You can mark which ones you skipped.</div>';
+  } else {
+    h += `<input type="search" id="hq" data-act="hq" placeholder="Search meals" value="${esc(hq)}" style="margin-top:10px">
+      <div class="seg" style="margin-top:8px"><button data-act="hs" data-s="old" class="${hsort==='old'?'on':''}">Longest ago</button><button data-act="hs" data-s="az" class="${hsort==='az'?'on':''}">A–Z</button><button data-act="hs" data-s="often" class="${hsort==='often'?'on':''}">Most often</button></div>
+      <div class="card" style="margin-top:10px" id="mlist">${mealList()}</div>`;
+  }
+  return h + '</div>';
+}
+function mealList(){
+  const st = stats(), kq = mealKey(hq);
+  const l = S.meals.filter(m => mealKey(m.name).includes(kq));
+  l.sort((a,b) => {
+    const sa = st[mealKey(a.name)], sb = st[mealKey(b.name)];
+    if(hsort==='az') return a.name.localeCompare(b.name);
+    if(hsort==='often') return (sb?.count||0)-(sa?.count||0) || a.name.localeCompare(b.name);
+    const la = sa?.last||'', lb = sb?.last||'';
+    return la===lb ? a.name.localeCompare(b.name) : (la<lb?-1:1);
+  });
+  return l.map(m => `<div class="mrow" data-act="mealinfo" data-n="${esc(m.name)}"><b>${esc(m.name)}</b><span class="s">${ago(st[mealKey(m.name)]?.last)}${st[mealKey(m.name)]?' · '+st[mealKey(m.name)].count+'×':''}</span></div>`).join('') || '<div class="note">No matches.</div>';
+}
+
+function render(){
+  const main = $('#main'), y = main.scrollTop;
+  $('#title').textContent = {agenda:'Dinner plan', shop:'Shopping list', history:'History'}[view];
+  $('#hCopy').style.display = view==='agenda' ? '' : 'none';
+  document.querySelectorAll('nav .tab').forEach(b => b.classList.toggle('on', b.dataset.v===view));
+  main.innerHTML = view==='agenda' ? renderAgenda() : view==='shop' ? renderShop() : renderHistory();
+  main.scrollTop = y;
+}
+
+/* ---------- events ---------- */
+document.querySelectorAll('nav .tab').forEach(b => b.onclick = () => { view = b.dataset.v; render(); $('#main').scrollTop = 0; });
+$('#hSync').onclick = syncMeals;
+$('#hCopy').onclick = openCopyAgenda;
+$('#hMore').onclick = openSettings;
+
+$('#main').addEventListener('click', ev => {
+  if(drag.justEnded) return;
+  const a = ev.target.closest('[data-act]'); if(!a || a.matches('input')) return;
+  const k = a.closest('[data-date]')?.dataset.date;
+  switch(a.dataset.act){
+    case 'sched': openDaySheet(k); break;
+    case 'pick': openPicker(m => assign(k, m.name)); break;
+    case 'meal': openMealSheet(k); break;
+    case 'more': daysShown += 7; render(); break;
+    case 'build': buildShopping(); break;
+    case 'copyShop': copyText(shopText(), 'Shopping list copied'); break;
+    case 'hv': hv = a.dataset.v; render(); break;
+    case 'hs': hsort = a.dataset.s; render(); break;
+    case 'logNew': openLogSheet(); break;
+    case 'logrow': if(S.plan[a.dataset.k]?.meal) openMealSheet(a.dataset.k); break;
+    case 'tog': { ev.stopPropagation(); const e = S.plan[a.dataset.k]; e.status = e.status==='skipped' ? '' : 'skipped'; save(); render(); break; }
+    case 'mealinfo': openMealInfo(a.dataset.n); break;
+  }
+});
+$('#main').addEventListener('change', ev => {
+  const a = ev.target.closest('[data-act]'); if(!a) return;
+  const c = a.checked;
+  switch(a.dataset.act){
+    case 'shopday': if(c) delete S.shop.off[a.dataset.k]; else S.shop.off[a.dataset.k] = true; save(); render(); break;
+    case 'itemOn': S.shop.built.items[+a.dataset.i].on = c; save(); render(); break;
+    case 'optMeals': S.shop.showMeals = c; save(); break;
+    case 'optBul': S.shop.bullets = c; save(); break;
+  }
+});
+$('#main').addEventListener('input', ev => {
+  if(ev.target.id==='hq'){ hq = ev.target.value; $('#mlist').innerHTML = mealList(); }
+});
+document.addEventListener('visibilitychange', () => { if(!document.hidden && !$('#sheet').classList.contains('open')) render(); });
+
+/* ---------- drag and drop (press and hold a meal) ---------- */
+const drag = {timer:null, active:false, k:null, pid:null, sx:0, sy:0, x:0, y:0, src:null, ghost:null, target:null, raf:0, justEnded:false};
+$('#main').addEventListener('pointerdown', e => {
+  const c = e.target.closest('.chip'); if(!c || (e.pointerType==='mouse' && e.button!==0)) return;
+  drag.k = c.dataset.date; drag.src = c; drag.pid = e.pointerId;
+  drag.sx = drag.x = e.clientX; drag.sy = drag.y = e.clientY;
+  clearTimeout(drag.timer); drag.timer = setTimeout(startDrag, 280);
+});
+document.addEventListener('pointermove', e => {
+  if(e.pointerId!==drag.pid) return;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if(!drag.active){ if(Math.hypot(drag.x-drag.sx, drag.y-drag.sy) > 8){ clearTimeout(drag.timer); drag.k = null; } }
+  else moveGhost();
+});
+document.addEventListener('pointerup', e => { if(e.pointerId===drag.pid) endDrag(true); });
+document.addEventListener('pointercancel', e => { if(e.pointerId===drag.pid) endDrag(false); });
+document.addEventListener('touchmove', e => { if(drag.active) e.preventDefault(); }, {passive:false});
+document.addEventListener('contextmenu', e => { if(e.target.closest('.chip')) e.preventDefault(); });
+
+function startDrag(){
+  if(!drag.k) return;
+  drag.active = true; drag.target = null;
+  const r = drag.src.getBoundingClientRect();
+  const g = drag.src.cloneNode(true); g.classList.add('ghost'); g.style.width = r.width+'px'; g.removeAttribute('data-act');
+  document.body.appendChild(g); drag.ghost = g; drag.gh = r.height;
+  drag.src.classList.add('dragging'); document.body.classList.add('dragging');
+  moveGhost(); loop();
+}
+function moveGhost(){
+  const g = drag.ghost, w = g.offsetWidth, cy = drag.y - 38;
+  const left = Math.min(Math.max(drag.x - w/2, 4), innerWidth - w - 4);
+  g.style.transform = `translate(${left}px, ${cy - drag.gh/2}px)`;
+  hit();
+}
+function hit(){
+  const navTop = $('#nav').getBoundingClientRect().top;
+  let t = null;
+  if(drag.y >= navTop - 6) t = 'trash';
+  else {
+    const el = document.elementFromPoint(Math.min(Math.max(drag.x,2), innerWidth-2), drag.y - 38);
+    const row = el && el.closest('.day');
+    if(row && row.dataset.date !== drag.k) t = row.dataset.date;
+  }
+  if(t === drag.target) return;
+  drag.target = t;
+  document.querySelectorAll('.day.over').forEach(x => x.classList.remove('over'));
+  $('#trash').classList.toggle('over', t==='trash');
+  if(t && t!=='trash') document.querySelector(`.day[data-date="${t}"]`)?.classList.add('over');
+}
+function loop(){
+  if(!drag.active) return;
+  const main = $('#main'), r = main.getBoundingClientRect(), navTop = $('#nav').getBoundingClientRect().top;
+  if(drag.y < r.top + 70) main.scrollTop -= Math.min(14, (r.top + 70 - drag.y)/4 + 2);
+  else if(drag.y > navTop - 90 && drag.y < navTop - 6) main.scrollTop += Math.min(14, (drag.y - (navTop - 90))/4 + 2);
+  hit(); drag.raf = requestAnimationFrame(loop);
+}
+function endDrag(drop){
+  clearTimeout(drag.timer);
+  if(!drag.active){ drag.k = null; return; }
+  cancelAnimationFrame(drag.raf);
+  const from = drag.k, to = drag.target;
+  drag.ghost.remove(); drag.src.classList.remove('dragging'); document.body.classList.remove('dragging');
+  document.querySelectorAll('.day.over').forEach(x => x.classList.remove('over')); $('#trash').classList.remove('over');
+  drag.active = false; drag.k = null; drag.target = null; drag.justEnded = true;
+  setTimeout(() => drag.justEnded = false, 350);
+  if(!drop || !to) return;
+  if(to==='trash') removeMeal(from); else moveMeal(from, to);
+}
+
+render();
+</script>
+</body>
+</html>
