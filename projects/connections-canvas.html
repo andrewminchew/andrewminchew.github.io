@@ -1,196 +1,234 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-      <script async src="https://www.googletagmanager.com/gtag/js?id=G-4G2XVZVG0Y"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag() { dataLayer.push(arguments); }
-    gtag('js', new Date());
-    gtag('config', 'G-4G2XVZVG0Y');
-  </script>
-
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Connections Canvas</title>
-    <style>
-        html, body {
-            font-family: sans-serif; /* Set font-family to sans-serif */
-            overscroll-behavior: none; /* Disable pull-to-refresh and other overscroll effects */
-            margin: 0; /* Remove default margin */
-            padding: 0; /* Remove default padding */
-            overflow: hidden; /* Prevent body scrolling */
-            height: 100vh; /* Ensure body takes full viewport height */
-        }
-
-        #gridContainer {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            grid-gap: 10px;
-            max-width: calc(100vmin - 20px); /* Ensure the grid does not exceed 100vmin */
-            max-height: calc(100vmin - 20px); /* Ensure the grid does not exceed 100vmin */
-            padding: 10px; /* Add padding to keep grid items away from edges */
-            aspect-ratio: 1; /* Ensure the aspect ratio remains 1:1 */
-        }
-
-        .gridItem {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            background-color: #f0f0f0;
-            cursor: move;
-            user-select: none;
-            font-size: 16px; /* default font size for desktop */
-            overflow: hidden; /* Ensure text doesn't overflow outside the grid item */
-            word-wrap: break-word; /* Break words if they are too long to fit */
-            aspect-ratio:1;
-
-            user-select: none; /* Disable text selection */
-            -webkit-user-select: none; /* For Safari */
-            -moz-user-select: none; /* For Firefox */
-            -ms-user-select: none; /* For Internet Explorer/Edge */
-
-        }
-
-        @media (max-width: 768px) { /* Adjust based on your desired breakpoint for mobile devices */
-            .gridItem {
-                font-size: 3.5vw; /* Set font size to 4% of viewport width for mobile */
-            }
-        }
-
-        #imageInput {
-            font-size: 16px; /* default font size for desktop */
-            display: block;
-            margin:25px auto;
-        }
-
-        @media (max-width: 768px) { /* Adjust based on your desired breakpoint for mobile devices */
-            #imageInput {
-                font-size: 20px; /* Increase font size for mobile */
-            }
-        }
-
-        /* Spinner styles */
-        .spinner-border {
-            width: 3rem;
-            height: 3rem;
-        }
-
-        /* Center the spinner */
-        #loadingSpinner {
-            position: fixed;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            z-index: 1000; /* Ensure it's on top of other content */
-        }
-    </style>
+<meta charset="utf-8">
+<title>Connections</title>
+<meta name="claude:search" content="A tool for the NYT Connections word puzzle. Upload a screenshot, it slices the 4 by 4 grid into tiles, and you drag tiles into groups, lock finished rows, and drag whole rows into difficulty order. Works with light and dark screenshots and can be added to a phone home screen.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Connections">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" id="icon" href="">
+<style>
+:root{--bg:#f6f5f0;--fg:#1a1a1a;--mut:#6b6b66;--card:#fff;--line:#d9d8d0;--btn:#1a1a1a;--btnfg:#fff;
+--r0:#f9df6d;--r1:#a0c35a;--r2:#b0c4ef;--r3:#ba81c5;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121212;--fg:#eee;--mut:#999;--card:#1e1e1e;--line:#333;--btn:#eee;--btnfg:#111}}
+:root[data-theme="dark"]{--bg:#121212;--fg:#eee;--mut:#999;--card:#1e1e1e;--line:#333;--btn:#eee;--btnfg:#111}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,system-ui,"Helvetica Neue",Arial,sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0 0 4px}
+p.sub{margin:0 0 14px;color:var(--mut);font-size:14px}
+#drop{border:2px dashed var(--line);border-radius:14px;padding:36px 16px;text-align:center;background:var(--card);cursor:pointer}
+#drop.over{border-color:var(--fg)}
+#drop b{display:block;font-size:16px;margin-bottom:6px}
+#drop span{color:var(--mut);font-size:13px}
+#board{display:none}
+#rows{display:flex;flex-direction:column;gap:8px;user-select:none;-webkit-user-select:none}
+.row{display:grid;grid-template-columns:30px 1fr 40px;gap:6px;align-items:stretch;border-radius:10px}
+.row.target{outline:3px solid var(--fg);outline-offset:2px}
+.row.drag{opacity:.3}
+.handle{background:var(--c);border-radius:8px;display:flex;align-items:center;justify-content:center;color:#1a1a1a;font-size:18px;line-height:1;cursor:grab;touch-action:none;letter-spacing:-2px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tile{aspect-ratio:1;border-radius:7px;overflow:hidden;cursor:grab;touch-action:none;background:var(--card)}
+.tile img{width:100%;height:100%;display:block;pointer-events:none;-webkit-user-drag:none}
+.tile.drag{opacity:.25}
+.tile.target{outline:3px solid var(--fg);outline-offset:-3px}
+.row.locked .tile{cursor:default;touch-action:auto}
+.row.locked .tiles{opacity:.7}
+.lock{padding:0;font-size:18px;border-radius:8px;border:2px solid var(--line);background:var(--card)}
+.row.locked .lock{background:var(--c);border-color:var(--c)}
+.ghost{position:fixed;z-index:50;pointer-events:none;border-radius:8px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.35);transform:scale(1.04)}
+.ghost img{width:100%;height:100%;display:block}
+.ghost .tiles{width:100%}
+.bar{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+button{font:inherit;font-size:14px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button.p{background:var(--btn);color:var(--btnfg);border-color:var(--btn)}
+.hint{color:var(--mut);font-size:12px;margin-top:10px;line-height:1.5}
+</style>
 </head>
 <body>
-    <input type="file" id="imageInput" accept="image/*">
-    <div id="gridContainer" style="display: none;"></div>
-    <div id="loadingSpinner" style="display: none;">
-        <div class="spinner-border" role="status">
-            <span class="sr-only">Loading...</span>
-        </div>
-    </div>
-    <p style="padding:25px;">This is a tool I made (with a lot of help from AI) so that I could drag and drop the tiles on the NYT Connections puzzle. <a href="/blog/2025-08-02-connections-canvas.html">Learn more here</a>.</p>
-    <script src="https://unpkg.com/tesseract.js@2.1.5/dist/tesseract.min.js"></script>
-    <script>
-        const imageInput = document.getElementById('imageInput');
-        const gridContainer = document.getElementById('gridContainer');
-        const loadingSpinner = document.getElementById('loadingSpinner');
+<main>
+<h1>Connections Rearranger</h1>
+<p class="sub">Upload today's puzzle screenshot and group the words.</p>
+<div id="drop"><b>Tap to choose a screenshot</b><span>or drop / paste an image here</span></div>
+<input id="file" type="file" accept="image/*" hidden>
+<div id="board">
+  <div id="rows"></div>
+  <div class="bar">
+    <button class="p" id="newb">New puzzle</button>
+    <button id="reset">Reset</button>
+    <button id="shuf">Shuffle unlocked</button>
+  </div>
+  <div class="hint">Drag a tile onto another to swap. Lock a finished row with the lock on the right, then use the colored handle on the left to drag whole rows into difficulty order (yellow easiest, purple hardest).</div>
+</div>
+</main>
+<script>
+(function(){
+var COLORS=["var(--r0)","var(--r1)","var(--r2)","var(--r3)"];
+var KEY="connections-rearranger-v2";
+var tiles=[],order=[],locked=[false,false,false,false];
+var drop=document.getElementById("drop"),file=document.getElementById("file"),
+    board=document.getElementById("board"),rowsEl=document.getElementById("rows");
 
-        imageInput.addEventListener('change', handleImageUpload);
+// Home screen icon, drawn at runtime
+(function(){
+  try{
+    var c=document.createElement("canvas");c.width=c.height=180;var x=c.getContext("2d");
+    x.fillStyle="#1a1a1a";x.fillRect(0,0,180,180);
+    var cols=["#f9df6d","#a0c35a","#b0c4ef","#ba81c5"],p=18,g=6,s=(180-2*p-3*g)/4;
+    for(var r=0;r<4;r++)for(var k=0;k<4;k++){
+      x.fillStyle=cols[r];x.beginPath();
+      if(x.roundRect)x.roundRect(p+k*(s+g),p+r*(s+g),s,s,6);else x.rect(p+k*(s+g),p+r*(s+g),s,s);
+      x.fill();
+    }
+    document.getElementById("icon").href=c.toDataURL("image/png");
+  }catch(e){}
+})();
 
-        function handleImageUpload(e) {
-            const file = e.target.files[0];
-            const reader = new FileReader();
+drop.onclick=function(){file.click()};
+file.onchange=function(){if(file.files[0])load(file.files[0]);file.value=""};
+["dragover","dragenter"].forEach(function(e){drop.addEventListener(e,function(ev){ev.preventDefault();drop.classList.add("over")})});
+["dragleave","drop"].forEach(function(e){drop.addEventListener(e,function(){drop.classList.remove("over")})});
+drop.addEventListener("drop",function(ev){ev.preventDefault();var f=ev.dataTransfer.files[0];if(f)load(f)});
+document.addEventListener("paste",function(ev){
+  var items=ev.clipboardData&&ev.clipboardData.items||[];
+  for(var i=0;i<items.length;i++){if(items[i].type.indexOf("image")===0){load(items[i].getAsFile());break}}
+});
+document.getElementById("newb").onclick=function(){
+  board.style.display="none";drop.style.display="block";
+  try{localStorage.removeItem(KEY)}catch(e){}
+};
+document.getElementById("reset").onclick=function(){
+  order=tiles.map(function(_,i){return i});locked=[false,false,false,false];render();
+};
+document.getElementById("shuf").onclick=function(){
+  var pos=[];for(var i=0;i<16;i++)if(!locked[Math.floor(i/4)])pos.push(i);
+  var vals=pos.map(function(p){return order[p]});
+  for(var i=vals.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=vals[i];vals[i]=vals[j];vals[j]=t}
+  pos.forEach(function(p,i){order[p]=vals[i]});
+  render();
+};
 
-            reader.onloadstart = function() {
-                // Show loading spinner when file upload starts
-                loadingSpinner.style.display = 'block';
-            };
+function load(f){
+  var url=URL.createObjectURL(f),img=new Image();
+  img.onload=function(){slice(img);URL.revokeObjectURL(url)};
+  img.onerror=function(){alert("Couldn't read that image.")};
+  img.src=url;
+}
+function slice(img){
+  var W=img.naturalWidth,H=img.naturalHeight;
+  var g=0.0199,t=(1-5*g)/4;
+  tiles=[];
+  for(var r=0;r<4;r++)for(var c=0;c<4;c++){
+    var sx=(g+c*(t+g))*W,sy=(g+r*(t+g))*H,sw=t*W,sh=t*H;
+    var cv=document.createElement("canvas");
+    var size=Math.min(240,Math.round(Math.min(sw,sh)));
+    cv.width=size;cv.height=size;
+    cv.getContext("2d").drawImage(img,sx,sy,sw,sh,0,0,size,size);
+    tiles.push(cv.toDataURL("image/jpeg",0.9));
+  }
+  order=tiles.map(function(_,i){return i});
+  locked=[false,false,false,false];
+  show();render();
+}
+function show(){drop.style.display="none";board.style.display="block"}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify({tiles:tiles,order:order,locked:locked}))}catch(e){}
+}
+try{
+  var s=JSON.parse(localStorage.getItem(KEY)||"null");
+  if(s&&s.tiles&&s.tiles.length===16&&s.order&&s.order.length===16){
+    tiles=s.tiles;order=s.order;locked=s.locked||locked;show();render();
+  }
+}catch(e){}
 
-            reader.onload = function() {
-                const img = new Image();
-                img.src = reader.result;
+function render(){
+  rowsEl.innerHTML="";
+  for(var r=0;r<4;r++)(function(r){
+    var row=document.createElement("div");
+    row.className="row"+(locked[r]?" locked":"");
+    row.dataset.row=r;row.style.setProperty("--c",COLORS[r]);
+    var h=document.createElement("div");h.className="handle";h.textContent="⋮⋮";
+    h.setAttribute("aria-label","Move group");
+    h.addEventListener("pointerdown",function(e){startRow(e,row,r)});
+    var tw=document.createElement("div");tw.className="tiles";
+    for(var c=0;c<4;c++)(function(pos){
+      var d=document.createElement("div");d.className="tile";d.dataset.pos=pos;
+      var im=document.createElement("img");im.src=tiles[order[pos]];im.draggable=false;
+      d.appendChild(im);
+      d.addEventListener("pointerdown",function(e){if(!locked[r])startTile(e,d,pos)});
+      tw.appendChild(d);
+    })(r*4+c);
+    var b=document.createElement("button");b.className="lock";
+    b.textContent=locked[r]?"🔒":"🔓";b.setAttribute("aria-label",locked[r]?"Unlock row":"Lock row");
+    b.onclick=function(){locked[r]=!locked[r];render()};
+    row.appendChild(h);row.appendChild(tw);row.appendChild(b);
+    rowsEl.appendChild(row);
+  })(r);
+  save();
+}
 
-                img.onload = function() {
-                    extractTextAndRenderGrid(img);
-                };
-            };
-
-            reader.readAsDataURL(file);
-        }
-
-        function extractTextAndRenderGrid(img) {
-            Tesseract.recognize(img, 'eng')
-                .then(({ data: { text } }) => {
-                    const words = text.trim().split(/\s+/);
-
-                    if (words.length === 16) {
-                        renderGrid(words);
-                        imageInput.style.display = 'none'; // Hide image input
-                    } else {
-                        console.error('Invalid number of words detected:', words.length);
-                    }
-                })
-                .catch(err => {
-                    console.error('Error:', err);
-                })
-                .finally(() => {
-                    // Hide loading spinner when processing is complete
-                    loadingSpinner.style.display = 'none';
-                });
-        }
-
-        function renderGrid(words) {
-            gridContainer.innerHTML = '';
-
-            for (let i = 0; i < 16; i++) {
-                const gridItem = document.createElement('div');
-                gridItem.classList.add('gridItem');
-                gridItem.textContent = words[i];
-                gridItem.draggable = true; // Make the element draggable
-                gridContainer.appendChild(gridItem);
-            }
-
-            gridContainer.style.display = 'grid'; // Display the grid container once it's populated
-            initDragAndDrop(); // Initialize drag-and-drop functionality
-        }
-
-        function initDragAndDrop() {
-            const gridItems = document.querySelectorAll('.gridItem');
-            let draggedItem = null;
-
-            gridItems.forEach(item => {
-                item.addEventListener('dragstart', dragStart);
-                item.addEventListener('dragover', dragOver);
-                item.addEventListener('drop', drop);
-            });
-
-            gridContainer.addEventListener('dragover', dragOver); // Add event listener to the grid container
-
-            function dragStart(e) {
-                draggedItem = e.target;
-                e.dataTransfer.setData('text/plain', null);
-            }
-
-            function dragOver(e) {
-                e.preventDefault();
-                e.dataTransfer.dropEffect = 'move'; // Set the dropEffect to 'move'
-            }
-
-            function drop(e) {
-                e.preventDefault();
-                const targetItem = e.target.closest('.gridItem');
-                if (targetItem && targetItem !== draggedItem) {
-                    const targetText = targetItem.textContent;
-                    targetItem.textContent = draggedItem.textContent;
-                    draggedItem.textContent = targetText;
-                }
-            }
-        }
-    </script>
+var drag=null;
+function ghostFor(node,rect){
+  var gh=document.createElement("div");gh.className="ghost";
+  gh.style.width=rect.width+"px";gh.style.height=rect.height+"px";
+  gh.appendChild(node);document.body.appendChild(gh);return gh;
+}
+function startTile(e,el,pos){
+  if(e.button>0)return;e.preventDefault();
+  var rect=el.getBoundingClientRect();
+  var gh=ghostFor(el.querySelector("img").cloneNode(),rect);
+  el.classList.add("drag");
+  begin({kind:"tile",pos:pos,el:el,gh:gh,w:rect.width,h:rect.height,tgt:null},e);
+}
+function startRow(e,row,r){
+  if(e.button>0)return;e.preventDefault();
+  var rect=row.getBoundingClientRect();
+  var gh=ghostFor(row.querySelector(".tiles").cloneNode(true),rect);
+  row.classList.add("drag");
+  begin({kind:"row",pos:r,el:row,gh:gh,w:rect.width,h:rect.height,tgt:null},e);
+}
+function begin(d,e){
+  drag=d;move(e);
+  window.addEventListener("pointermove",move);
+  window.addEventListener("pointerup",end);
+  window.addEventListener("pointercancel",end);
+}
+function move(e){
+  if(!drag)return;
+  drag.gh.style.left=(e.clientX-drag.w/2)+"px";
+  drag.gh.style.top=(e.clientY-drag.h/2)+"px";
+  var under=document.elementFromPoint(e.clientX,e.clientY),t=null;
+  if(under&&under.closest){
+    if(drag.kind==="tile"){
+      t=under.closest(".tile");
+      if(t&&locked[Math.floor(t.dataset.pos/4)])t=null;
+    }else t=under.closest(".row");
+  }
+  if(drag.tgt&&drag.tgt!==t)drag.tgt.classList.remove("target");
+  if(t&&t!==drag.el){t.classList.add("target");drag.tgt=t}else drag.tgt=null;
+}
+function end(e){
+  window.removeEventListener("pointermove",move);
+  window.removeEventListener("pointerup",end);
+  window.removeEventListener("pointercancel",end);
+  if(!drag)return;
+  var d=drag;drag=null;d.gh.remove();
+  if(d.tgt&&e.type==="pointerup"){
+    if(d.kind==="tile"){
+      var a=d.pos,b=+d.tgt.dataset.pos,t=order[a];order[a]=order[b];order[b]=t;
+    }else{
+      var a=d.pos,b=+d.tgt.dataset.row,t;
+      for(var k=0;k<4;k++){t=order[a*4+k];order[a*4+k]=order[b*4+k];order[b*4+k]=t}
+      t=locked[a];locked[a]=locked[b];locked[b]=t;
+    }
+  }
+  render();
+}
+})();
+</script>
 </body>
 </html>
